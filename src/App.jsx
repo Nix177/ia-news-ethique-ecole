@@ -37,6 +37,19 @@ function App() {
   const [tutorialStep, setTutorialStep] = useState(0)
   const [activeCategory, setActiveCategory] = useState('ALL')
 
+  const [slide, setSlide] = useState(null)
+  useEffect(() => {
+    if (slide === null) return
+    const close = e => { if (e.key === 'Escape') setSlide(null) }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [slide])
+  const prompts = [session?.mainQuestion,...(session?.discussionGuide || []).map(q=>q.question)].filter(Boolean)
+  const [project,previous,next,closeLabel] = ({
+    fr:['Projeter les questions','Précédente','Suivante','Fermer'],
+    en:['Present questions','Previous','Next','Close'],
+    de:['Fragen zeigen','Zurück','Weiter','Schliessen']
+  })[language] || []
   const uiText = {
     fr: { 
       badge: "Intelligence Artificielle Pédagogique",
@@ -311,6 +324,21 @@ function App() {
     }
   }, [step, country]);
 
+  useEffect(() => {
+    if (!showTutorial) return
+    const onKey = event => {
+      if (event.key === 'Escape') { setShowTutorial(false); setTutorialStep(0) }
+    }
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    document.querySelector('.close-modal-btn')?.focus()
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = previous
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [showTutorial])
+
   const handleStart = () => setStep('selection')
 
   const finalDisplayNews = React.useMemo(() => {
@@ -389,7 +417,7 @@ function App() {
             onClick={() => setShowTutorial(false)}
           >
             <motion.div 
-              className="tutorial-modal glass-card"
+              role="dialog" aria-modal="true" aria-label={uiText[language].tutorialTitle} className="tutorial-modal glass-card"
               initial={{ scale: 0.95, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 20 }}
@@ -893,6 +921,16 @@ function App() {
                     <h4>{uiText[language].problematicLabel}</h4>
                     <p>"{session.mainQuestion}"</p>
                   </div>
+                  {prompts.length > 0 && <button type="button" className="btn btn-primary show-prompts" onClick={()=>setSlide(0)}>{project}</button>}
+                  {slide !== null && <dialog className="question-screen" aria-label={project}
+                    ref={node=>{if(node && !node.open)node.showModal()}} onCancel={()=>setSlide(null)}>
+                    <header><span>{slide+1} / {prompts.length}</span><button type="button" onClick={()=>setSlide(null)}>{closeLabel}</button></header>
+                    <p aria-live="polite">{prompts[slide]}</p>
+                    <footer>
+                      <button disabled={slide===0} onClick={()=>setSlide(slide-1)}>{previous}</button>
+                      <button disabled={slide>=prompts.length-1} onClick={()=>setSlide(slide+1)}>{next}</button>
+                    </footer>
+                  </dialog>}
                   <div className="discussion-guide">
                     {session.discussionGuide?.map((item, i) => (
                       <div key={i} className="guide-item">

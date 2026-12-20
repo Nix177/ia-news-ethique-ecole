@@ -824,3 +824,34 @@ select option {
     font-style: italic;
   }
 }
+
+
+@media screen and (max-width:740px), screen and (max-height:520px){
+  .tutorial-overlay{padding:10px;overflow:auto;align-items:safe center}
+  .tutorial-modal.glass-card{max-height:calc(100dvh - 26px);width:min(100%,560px);overflow:auto;overscroll-behavior:contain;padding:1rem;box-sizing:border-box}
+  .tutorial-modal h2{font-size:1.3rem;padding-inline:22px}
+  .tutorial-modal video{max-width:100%;max-height:36dvh;object-fit:contain}
+  .tutorial-modal .tutorial-slideshow{height:auto;min-height:0}
+  .tutorial-footer,.selection-header,.tutorial-controls{flex-wrap:wrap;gap:8px}
+  .tutorial-controls button,.close-modal-btn,.category-filters button,.help-fab{min-height:44px;min-width:44px}
+  .category-filters button{white-space:normal}
+  .tutorial-modal .tutorial-step{min-width:0;overflow-wrap:anywhere}
+  input,textarea,select{font-size:16px!important;min-width:0}
+}
+@media(prefers-reduced-motion:reduce){.tutorial-step,.tutorial-modal{transform:none!important;transition:none!important}}
+
+@media screen and (max-width:740px) {
+  .container{padding:1rem}
+  .hero{padding:5rem 0 2rem}
+  .hero h1{font-size:clamp(1.85rem,8vw,3rem);overflow-wrap:anywhere}
+  .landing-controls{flex-direction:column;align-items:stretch;gap:1rem;padding:1rem}
+  .landing-controls .control-group,.landing-controls select{width:100%;min-width:0}
+}
+
+.show-prompts{margin-bottom:1rem;min-height:46px}
+.question-screen[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#0b1426;color:#fff;border:0;padding:clamp(14px,4vw,60px)}
+.question-screen :is(header,footer){display:flex;justify-content:space-between;align-items:center;gap:6px}
+.question-screen button{min-height:48px;border:1px solid #7c8ace;border-radius:12px;background:#202d54;color:white;padding:10px 16px;font-size:1rem;cursor:pointer}
+.question-screen button:disabled{opacity:.45}
+.question-screen p{font-size:clamp(1.55rem,4.5vw,5rem);text-align:center;line-height:1.23;max-width:30em;overflow:auto;align-self:safe center;margin:0 auto;max-height:100%;overflow-wrap:anywhere}
+@media print{.show-prompts,.question-screen[open]{display:none}}
