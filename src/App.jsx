@@ -396,7 +396,11 @@ function App() {
                   <video 
                     key={tutorialStep}
                     src={`${import.meta.env.BASE_URL}${tutorialStep === 0 ? "step1" : tutorialStep === 1 ? "step2alt" : tutorialStep === 2 ? "step2" : "step3"}.mp4`} 
-                    autoPlay 
+                    controls
+                    preload="none"
+                    aria-label={uiText[language][`tutorialStep${tutorialStep + 1}Title`]}
+                    poster={`${import.meta.env.BASE_URL}${["step1","step2alt","step2","step3"][tutorialStep]}-poster.webp`}
+                    autoPlay={!window.matchMedia("(prefers-reduced-motion: reduce)").matches && !navigator.connection?.saveData}
                     loop 
                     muted 
                     playsInline 
