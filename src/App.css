@@ -855,3 +855,7 @@ select option {
 .question-screen button:disabled{opacity:.45}
 .question-screen p{font-size:clamp(1.55rem,4.5vw,5rem);text-align:center;line-height:1.23;max-width:30em;overflow:auto;align-self:safe center;margin:0 auto;max-height:100%;overflow-wrap:anywhere}
 @media print{.show-prompts,.question-screen[open]{display:none}}
+
+.source-state{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:1rem 0;padding:1rem;border:1px solid #edc971;border-radius:14px;background:#fff8df;color:#543b05;font-weight:600;line-height:1.5}
+.source-state button{font:inherit;background:#543b05;color:#fff;border:0;border-radius:9px;padding:10px 14px;min-height:44px;cursor:pointer}
+@media print{.source-state{display:block;border:1px solid;color:#111;background:none}}

@@ -1,101 +1,43 @@
-/**
- * newsService.js
- * Service hybride : Tente de récupérer les vraies actualités du jour via n8n.
- * Si n8n est indisponible, utilise les données de secours (Mock).
- */
-
-const INITIAL_NEWS = [
-  {
-    id: 'cluster-1',
-    topicTitle: "Régulation de l'Intelligence Artificielle : Frein ou Sécurité ?",
-    date: '2026-03-10',
-    summary: "L'Europe adopte de nouvelles règles strictes sur l'IA, suscitant des réactions variées à travers le monde et posant des questions sur la liberté d'innover.",
-    category: 'Technology / Ethics',
-    countries: ['GLOBAL', 'FRANCE', 'SWITZERLAND', 'GERMANY'],
-    recommendedAges: ['12-13', '14-15'],
-    link: "https://example.com/fr-ai", // Default link
-    sources: [
-      { name: "Le Temps", country: "SWITZERLAND", url: "https://example.com/ch-ai" },
-      { name: "Le Monde", country: "FRANCE", url: "https://example.com/fr-ai" },
-      { name: "BBC News", country: "GLOBAL", url: "https://example.com/bbc-ai" }
-    ]
-  },
-  {
-    id: 'cluster-2',
-    topicTitle: "Le droit à la déconnexion : Faut-il interdire les écrans le soir ?",
-    date: '2026-03-09',
-    summary: "Face à l'anxiété numérique, plusieurs pays débattent de lois pour limiter l'accès aux réseaux sociaux et aux emails en dehors des heures définies.",
-    category: 'Society',
-    countries: ['GLOBAL', 'FRANCE', 'USA'],
-    recommendedAges: ['10-11', '12-13', '14-15'],
-    link: "https://example.com/fr-deconnexion", // Default link
-    sources: [
-      { name: "France Info", country: "FRANCE", url: "https://example.com/fr-deconnexion" },
-      { name: "NPR", country: "USA", url: "https://example.com/us-screens" }
-    ]
-  },
-  {
-    id: 'cluster-test-reel',
-    topicTitle: "TEST RÉEL : Les réseaux sociaux à l'école",
-    date: "Aujourd'hui",
-    summary: "Débat sur l'interdiction des téléphones et des réseaux sociaux dans les établissements scolaires.",
-    category: 'Society / Education',
-    countries: ['GLOBAL', 'FRANCE', 'SWITZERLAND', 'GERMANY', 'USA'],
-    recommendedAges: ['4-5', '6-7', '8-9', '10-11', '12-13', '14-15'],
-    link: "https://www.francetvinfo.fr/societe/education/education-l-interdiction-du-telephone-portable-au-college-pourrait-etre-generalisee_6745196.html",
-    sources: [
-      { name: "France Info", country: "FRANCE", url: "https://www.francetvinfo.fr/societe/education/education-l-interdiction-du-telephone-portable-au-college-pourrait-etre-generalisee_6745196.html" },
-      { name: "RTS Info", country: "SWITZERLAND", url: "https://www.rts.ch/info/suisse/14234053-vers-une-interdiction-des-smartphones-dans-les-ecoles-suisses.html" }
-    ]
-  }
-];
-
-export const newsService = {
-  async getLatestNews(country = 'GLOBAL', ageRange = '8-9') {
-    try {
-      // 1. On tente d'appeler le nouveau Workflow A de n8n (Les actus en direct)
-      console.log("Tentative de récupération des actus en direct...");
-      const N8N_WEBHOOK_URL = 'https://n8n.srv893937.hstgr.cloud/webhook/get-cached-news';
-      const response = await fetch(N8N_WEBHOOK_URL + `?country=${country}`);
-      
-      if (!response.ok) throw new Error(`Erreur HTTP: ${response.status}`);
-      
-      let data = await response.json();
-      
-      // Nettoyage de la structure JSON si n8n la renvoie encapsulée
-      if (!Array.isArray(data)) {
-        const firstKey = Object.keys(data)[0];
-        data = data[firstKey] || [];
-      }
-
-      // Assurer que chaque item a un champ 'link' à partir de 'url' si nécessaire
-      data = data.map(item => ({
-        ...item,
-        link: item.link || item.url || (item.sources && item.sources[0]?.url) || '#'
-      }));
-
-      if (data.length === 0) throw new Error("n8n a renvoyé un tableau vide.");
-
-      // Filtrage dynamique sécurisé (uniquement sur le pays, l'âge est géré par l'IA via n8n)
-      const filtered = data.filter(n => {
-        // Sécurité : si l'IA oublie le champ countries, on le considère comme GLOBAL
-        const itemCountries = n.countries || ['GLOBAL'];
-        return itemCountries.includes(country) || itemCountries.includes('GLOBAL');
+const N8N_WEBHOOK_URL = 'https://n8n.srv893937.hstgr.cloud/webhook/get-cached-news';
+export function sourceLink(value){
+  try{
+    const url=new URL(value);
+    return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!/(^|\.)example\.(com|net|org)$/.test(url.hostname) ? url.href : '';
+  }catch{return ''}
+}
+const examples=[
+  {id:'school',category:'SOCIETY',
+   topicTitle:{fr:'Un téléphone dans la cour ?',en:'Phones in the playground?',de:'Handys auf dem Pausenplatz?'},
+   summary:{fr:'Une classe propose de ranger les téléphones à la récréation. Une élève utilise le sien pour traduire les règles des jeux.',en:'A class wants to put phones away at break. One pupil uses a phone to translate game rules.',de:'Eine Klasse möchte in der Pause die Handys weglegen. Eine Schülerin übersetzt damit die Spielregeln.'}},
+  {id:'garden',category:'NATURE',
+   topicTitle:{fr:'À qui appartient le jardin ?',en:'Whose garden is it?',de:'Wem gehört der Garten?'},
+   summary:{fr:'Un quartier transforme un terrain de jeux en jardin partagé. Les enfants veulent garder une place pour jouer au ballon.',en:'A neighbourhood turns a playground into a shared garden. The children want space to play ball.',de:'Im Quartier wird aus einem Spielplatz ein Gemeinschaftsgarten. Die Kinder wünschen sich weiterhin Platz zum Ballspielen.'}},
+  {id:'ai',category:'TECH',
+   topicTitle:{fr:'Qui choisit les livres ?',en:'Who chooses the books?',de:'Wer wählt die Bücher aus?'},
+   summary:{fr:'Un logiciel recommande les livres les plus empruntés. Les titres moins connus ne sont plus proposés.',en:'A program recommends the most borrowed books. Lesser-known titles disappear from the list.',de:'Ein Programm empfiehlt die meistgelesenen Bücher. Weniger bekannte Titel verschwinden von der Liste.'}}
+].map(x=>({...x,sources:[],countries:['GLOBAL'],example:true}));
+export const newsService={
+  async getLatestNews(country='GLOBAL'){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try{
+      const response=await fetch(N8N_WEBHOOK_URL+'?country='+encodeURIComponent(country),{signal:controller.signal});
+      if(!response.ok)throw Error();
+      let data=await response.json();
+      if(Array.isArray(data)&&data[0]?.message?.content)data=data[0].message.content;
+      if(typeof data==='string')data=JSON.parse(data.replace(/```json|```/gi,'').trim());
+      if(!Array.isArray(data))data=data.clusters||Object.values(data).find(Array.isArray);
+      const clean=data.map(x=>x?.fields||x).filter(x=>x?.topicTitle).map((row,i)=>{
+        let countries=row.countries;
+        if(typeof countries==='string'){try{countries=JSON.parse(countries)}catch{countries=[countries]}}
+        countries=Array.isArray(countries)?countries.map(x=>['CH','SUISSE'].includes(x)?'SWITZERLAND':x):[];
+        const sources=(Array.isArray(row.sources)?row.sources:[]).filter(src=>sourceLink(src?.url));
+        return {...row,id:row.id||'article-'+i,sources,link:sourceLink(row.link)||sourceLink(row.url)||sources[0]?.url,
+          countries,category:(Array.isArray(row.category)?row.category[0]:row.category)||'SOCIETY',example:false};
       });
-
-      console.log("Succès : Actus en direct chargées !");
-      return filtered.length > 0 ? filtered : data;
-
-    } catch (error) {
-      // 2. PLAN DE SECOURS : Si n8n échoue, on affiche les fausses données
-      console.warn("Échec du direct, utilisation des données de secours :", error.message);
-      
-      const filteredMock = INITIAL_NEWS.filter(n => 
-        (n.countries.includes(country) || n.countries.includes('GLOBAL')) &&
-        n.recommendedAges.includes(ageRange)
-      );
-      
-      return filteredMock.length > 0 ? filteredMock : INITIAL_NEWS;
-    }
+      if(!clean.length)throw Error();
+      return clean.filter(x=>country==='GLOBAL'||!x.countries.length||x.countries.includes(country)||x.countries.includes('GLOBAL'));
+    }catch{return examples}
+    finally{clearTimeout(timer)}
   }
 };

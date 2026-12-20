@@ -23,6 +23,8 @@ const getFlag = (countryCode) => {
 
 function App() {
   const [news, setNews] = useState([])
+  const [retry,setRetry]=useState(0)
+  const [fetching,setFetching]=useState(false)
   const [selectedNews, setSelectedNews] = useState(null)
   const [ageRange, setAgeRange] = useState('8-9')
   const [country, setCountry] = useState('GLOBAL')
@@ -33,18 +35,27 @@ function App() {
   const [step, setStep] = useState('landing')
   const [searchTerm, setSearchTerm] = useState('')
   const [language, setLanguage] = useState('fr')
+  const [sample,retryText,localText,emptyText,waiting]=({
+    fr:['Situations fictives pour la classe. Le fil d’actualité est indisponible.','Réessayer','Trame locale de discussion','Aucun sujet avec ces filtres.','Chargement des sujets…'],
+    en:['Fictional classroom examples. The news feed is unavailable.','Retry','Local discussion guide','No items match these filters.','Loading topics…'],
+    de:['Erfundene Unterrichtsbeispiele. Der Nachrichtenfeed ist nicht verfügbar.','Erneut versuchen','Lokaler Gesprächsleitfaden','Keine Treffer mit diesen Filtern.','Themen werden geladen…']
+  })[language]
   const [showTutorial, setShowTutorial] = useState(true)
   const [tutorialStep, setTutorialStep] = useState(0)
   const [activeCategory, setActiveCategory] = useState('ALL')
 
   const [slide, setSlide] = useState(null)
+  const prompts = [session?.mainQuestion,...(session?.discussionGuide || []).map(q=>q?.question)].filter(Boolean)
   useEffect(() => {
     if (slide === null) return
-    const close = e => { if (e.key === 'Escape') setSlide(null) }
+    const close = e => {
+      if (e.key === 'Escape') setSlide(null)
+      if (e.key === 'ArrowRight') setSlide(i=>Math.min(i+1,prompts.length-1))
+      if (e.key === 'ArrowLeft') setSlide(i=>Math.max(i-1,0))
+    }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
-  }, [slide])
-  const prompts = [session?.mainQuestion,...(session?.discussionGuide || []).map(q=>q.question)].filter(Boolean)
+  }, [slide,prompts.length])
   const [project,previous,next,closeLabel] = ({
     fr:['Projeter les questions','Précédente','Suivante','Fermer'],
     en:['Present questions','Previous','Next','Close'],
@@ -263,66 +274,13 @@ function App() {
 
   useEffect(() => {
     if (step === 'selection') {
-      const fetchNews = async () => {
-        setLoading(true);
-        try {
-          const data = await newsService.getLatestNews(country);
-          console.log("🔥 ANALYSE BRUTE N8N :", data);
-
-          let list = [];
-
-          // CAS 1 : n8n envoie directement un tableau de news (Ce qui t'arrive en ce moment)
-          if (Array.isArray(data) && !data[0]?.message?.content) {
-            // Si les données sont encapsulées dans "fields" (typiques d'Airtable) on les extrait, sinon on prend l'item direct
-            list = data.map(item => item.fields ? item.fields : item);
-          } 
-          // CAS 2 : Format brut OpenAI (message.content)
-          else if (Array.isArray(data) && data[0]?.message?.content) {
-            const cleanText = data[0].message.content.replace(/```json/gi, '').replace(/```/g, '').trim();
-            const parsed = JSON.parse(cleanText);
-            list = parsed.clusters || [];
-          }
-          // CAS 3 : n8n envoie du texte pur (String JSON)
-          else if (typeof data === 'string') {
-            const cleanText = data.replace(/```json/gi, '').replace(/```/g, '').trim();
-            const parsed = JSON.parse(cleanText);
-            list = parsed.clusters || [];
-          }
-          // CAS 4 : n8n envoie un objet qui contient un tableau "clusters"
-          else if (data && data.clusters) {
-            list = data.clusters;
-          }
-
-          // DERNIÈRE ÉTAPE : On s'assure que le champ pays est bien harmonisé pour les filtres
-          list = list.map(item => {
-            // Petit hack au cas où Airtable ait renvoyé certains champs JSON sous forme de texte
-            let parsedItem = { ...item };
-            if (typeof parsedItem.countries === 'string' && parsedItem.countries.startsWith('[')) {
-              try { parsedItem.countries = JSON.parse(parsedItem.countries); } catch(e){}
-            }
-
-            if (parsedItem.category && Array.isArray(parsedItem.category)) {
-              parsedItem.category = parsedItem.category[0];
-            }
-
-            return {
-              ...parsedItem,
-              countries: Array.isArray(parsedItem.countries) 
-                ? parsedItem.countries.map(c => (c === 'SUISSE' || c === 'CH') ? 'SWITZERLAND' : c)
-                : []
-            };
-          });
-
-          setNews(list);
-        } catch (error) {
-          console.error("Erreur de lecture des actualités :", error);
-          setNews([]);
-        }
-        setLoading(false);
-      };
-      fetchNews();
+      let active=true;
+      setNews([]);setFetching(true);
+      newsService.getLatestNews(country).then(items=>{if(active)setNews(items)})
+        .finally(()=>{if(active)setFetching(false)});
+      return ()=>{active=false};
     }
-  }, [step, country]);
+  }, [step, country,retry]);
 
   useEffect(() => {
     if (!showTutorial) return
@@ -697,7 +655,11 @@ function App() {
               <button className="btn btn-outline" onClick={() => setStep('landing')}>{uiText[language].backBtn}</button>
             </header>
 
-            <div className="search-container glass-card">
+            {(fetching||news[0]?.example||!finalDisplayNews.length) && <div className="source-state" role="status">
+                {fetching?waiting:news[0]?.example?sample:emptyText}
+                {!fetching && <button type="button" disabled={loading} onClick={()=>setRetry(v=>v+1)}>{retryText}</button>}
+              </div>}
+              <div className="search-container glass-card">
               <Search size={20} className="search-icon" />
               <input 
                 type="text" 
@@ -736,10 +698,10 @@ function App() {
             <div className="grid">
               {finalDisplayNews.map((item) => {
                   const titleObj = item.topicTitle;
-                  const title = typeof titleObj === 'object' ? (titleObj[language] || titleObj['fr'] || '') : (titleObj || '');
+                  const title = titleObj && typeof titleObj === 'object' ? (titleObj[language] || titleObj['fr'] || '') : (titleObj || '');
 
                   const summaryObj = item.summary;
-                  const summary = typeof summaryObj === 'object' ? (summaryObj[language] || summaryObj['fr'] || '') : (summaryObj || '');
+                  const summary = summaryObj && typeof summaryObj === 'object' ? (summaryObj[language] || summaryObj['fr'] || '') : (summaryObj || '');
 
                   return (
                     <div 
@@ -748,10 +710,11 @@ function App() {
                     >
                       <div className="sources-badges-container">
                         {item.isSensitive && <span className="sensitive-tag"><AlertTriangle size={12} /> Sensible</span>}
+                        {item.example && <strong>{localText}</strong>}
                         {item.sources?.map((s, idx) => {
                           // Sécurité : on s'assure que le nom est une string
-                          const sourceName = typeof s.name === 'object' 
-                            ? (Object.keys(s.name)[0] || 'Source') 
+                          const sourceName = s.name && typeof s.name === 'object' 
+                            ? (s.name[language] || s.name.fr || Object.values(s.name)[0] || 'Source') 
                             : (s.name || 'Lien');
 
                           return (
@@ -764,14 +727,14 @@ function App() {
                               onClick={(e) => e.stopPropagation()}
                             >
                               <ExternalLink size={12} /> 
-                              {getFlag(typeof s.country === 'object' ? s.country[0] : s.country)} 
+                              {getFlag(s.country && typeof s.country === 'object' ? s.country[0] : s.country)} 
                               {sourceName}
                             </a>
                           );
                         })}
                       </div>
                       <p style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '8px', fontWeight: '500' }}>
-                        📅 {uiText[language].newsDate} {item.date}
+                        {item.date && <>📅 {uiText[language].newsDate} {item.date}</>}
                       </p>
                       
                       {/* On affiche les variables contenant le texte dans la bonne langue */}
@@ -779,18 +742,11 @@ function App() {
                       <p>{summary}</p>
                       
                       <div className="card-footer" onClick={(e) => e.stopPropagation()}>
-                        <a 
-                          href={item.link} 
-                          target="_blank" 
-                          rel="noopener noreferrer" 
-                          className="source-link"
-                        >
-                          {uiText[language].readOriginal}
-                        </a>
+                        {item.link && <a href={item.link} target="_blank" rel="noopener noreferrer" className="source-link">{uiText[language].readOriginal}</a>}
 
                         <button 
                           className="btn btn-primary btn-small" 
-                          disabled={loading && selectedNews?.id === item.id}
+                          disabled={loading}
                           style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
                           onClick={() => {
                             setSelectedNews(item);
@@ -825,7 +781,7 @@ function App() {
             onAnimationStart={() => window.scrollTo(0, 0)}
           >
             
-            {/* BANDEAU DE VIGILANCE PÉDAGOGIQUE */}
+            {session.local && <aside className="source-state">{localText}{session.example?' · '+sample:''}</aside>}
             {session.pedagogicalWarning && (
               <div className="pedagogical-warning-box">
                 <div className="warning-header">
@@ -978,8 +934,8 @@ function App() {
                     <h3>{uiText[language].sourcesCitedTitle}</h3>
                     <ul style={{ listStyleType: 'none', padding: 0, margin: 0 }}>
                       {session.sources.map((src, idx) => {
-                        const sourceName = typeof src.name === 'object' 
-                          ? (Object.keys(src.name)[0] || 'Source') 
+                        const sourceName = src.name && typeof src.name === 'object' 
+                          ? (src.name[language] || src.name.fr || Object.values(src.name)[0] || 'Source') 
                           : (src.name || 'Lien');
 
                         return (
